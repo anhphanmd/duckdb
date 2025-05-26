@@ -4,15 +4,18 @@
 
 namespace duckdb {
 
-TaskNotifier::TaskNotifier(optional_ptr<ClientContext> context_p) : context(context_p) {
+TaskNotifier::TaskNotifier(optional_ptr<ClientContext> context_p, const std::string &_task_type)
+    : context(context_p), task_type(_task_type) {
 	if (context) {
-		context->registered_state->ForEachState([&](ClientContextState &state) { state.OnTaskStart(*context); });
+		context->registered_state->ForEachState(
+		    [&](ClientContextState &state) { state.OnTaskStart(*context, task_type); });
 	}
 }
 
 TaskNotifier::~TaskNotifier() {
 	if (context) {
-		context->registered_state->ForEachState([&](ClientContextState &state) { state.OnTaskStop(*context); });
+		context->registered_state->ForEachState(
+		    [&](ClientContextState &state) { state.OnTaskStop(*context, task_type); });
 	}
 }
 

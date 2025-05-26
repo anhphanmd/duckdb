@@ -22,7 +22,7 @@ public:
 		}
 		TaskExecutionResult result;
 		try {
-			TaskNotifier task_notifier {executor.context};
+			TaskNotifier task_notifier {executor.context, TaskType()};
 			// PROCESS_ALL must run to completion, so loop the steps; PROCESS_PARTIAL does one and yields
 			do {
 				result = task->ExecuteTaskStep();
