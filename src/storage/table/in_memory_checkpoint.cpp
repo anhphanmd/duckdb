@@ -6,6 +6,7 @@
 #include "duckdb/common/enums/checkpoint_abort.hpp"
 #include "duckdb/common/serializer/binary_serializer.hpp"
 #include "duckdb/main/settings.hpp"
+#include "duckdb/parallel/lock_notifier.hpp"
 #include "duckdb/storage/data_table.hpp"
 #include "duckdb/storage/table/column_segment.hpp"
 
@@ -64,7 +65,12 @@ void InMemoryCheckpointer::WriteTable(TableCatalogEntry &table, Serializer &seri
 	InMemoryTableDataWriter data_writer(*this, table);
 
 	// Write the table data
-	auto table_lock = table.GetStorage().GetCheckpointLock();
+	unique_ptr<StorageLockKey> table_lock;
+	{
+		LockNotifier lock_notifier {context, "InMemoryCheckpointer::TableLock"};
+		table_lock = table.GetStorage().GetCheckpointLock();
+	}
+
 	table.GetStorage().Checkpoint(data_writer, serializer);
 	// flush any partial blocks BEFORE releasing the table lock
 	// flushing partial blocks updates where data lives and is not thread-safe

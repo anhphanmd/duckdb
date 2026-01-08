@@ -7,6 +7,7 @@
 #include "duckdb/common/atomic.hpp"
 #include "duckdb/common/mutex.hpp"
 #include "duckdb/execution/partition_info.hpp"
+#include "duckdb/parallel/lock_notifier.hpp"
 #include "duckdb/parallel/task_scheduler.hpp"
 #include "duckdb/storage/data_table.hpp"
 #include "duckdb/storage/table/row_group_collection.hpp"
@@ -139,6 +140,7 @@ unique_ptr<GlobalTableFunctionState> PragmaStorageInfoInitGlobal(ClientContext &
 	auto max_threads = TaskScheduler::GetScheduler(context).NumberOfThreads();
 	auto gstate = make_uniq<PragmaStorageGlobalState>(max_threads);
 	gstate->scan_state.options = bind_data.options;
+	LockNotifier lock_notifier {context, "PragmaStorageInfo::TableLock"};
 	bind_data.table_entry.InitializeColumnSegmentInfoScan(gstate->scan_state);
 	if (gstate->scan_state.row_groups) {
 		for (auto &row_group : gstate->scan_state.row_groups->SegmentNodes()) {
