@@ -62,7 +62,6 @@ public:
 
 	static void AppendFailure(const string &log_message);
 	static void LogFailure(const string &log_message);
-	static void LogFailureAnnotation(const string &log_message);
 	string ResultToString(QueryResult &result);
 
 private:

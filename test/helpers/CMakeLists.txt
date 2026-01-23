@@ -15,7 +15,8 @@ configure_file(extension_test_paths.cpp.in
                "${CMAKE_CURRENT_BINARY_DIR}/extension_test_paths.cpp" @ONLY)
 
 set(DUCKDB_TEST_HELPERS_UNITS
-    test_helpers.cpp capi_tester.cpp pid.cpp test_config.cpp test_reporter.cpp
+    test_helpers.cpp capi_tester.cpp pid.cpp test_config.cpp gha_annotation.cpp
+    gha_annotation_listener.cpp test_reporter.cpp
     "${CMAKE_CURRENT_BINARY_DIR}/extension_test_paths.cpp")
 
 add_library(test_helpers STATIC ${DUCKDB_TEST_HELPERS_UNITS})

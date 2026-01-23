@@ -23,12 +23,15 @@
 #include "duckdb/common/string_util.hpp"
 #include "debug_fs_extension.hpp"
 #include "sqlite/catch_test_reporter.hpp"
+#include "gha_annotation_listener.hpp"
 #include "sqlite/sqllogic_test_logger.hpp"
 #include "sqlite/sqllogic_test_runner.hpp"
 #include "test_helpers.hpp"
 #include "test_config.hpp"
 
 using namespace duckdb;
+
+CATCH_REGISTER_LISTENER(GHAAnnotationListener);
 
 namespace {
 
