@@ -24,6 +24,11 @@ PhysicalAsOfJoin::PhysicalAsOfJoin(PhysicalPlan &physical_plan, LogicalCompariso
       comparison_type(ExpressionType::INVALID) {
 	// Convert the conditions partitions and sorts
 	for (auto &cond : conditions) {
+		// Arbitrary predicates are stored as non-comparison JoinConditions since duckdb/duckdb#20327
+		if (!cond.IsComparison()) {
+			throw NotImplementedException("Unsupported ASOF JOIN type (%s) with arbitrary predicate",
+			                              EnumUtil::ToChars(op.join_type));
+		}
 		D_ASSERT(cond.IsComparison());
 		D_ASSERT(cond.GetLHS().GetReturnType() == cond.GetRHS().GetReturnType());
 		join_key_types.push_back(cond.GetLHS().GetReturnType());
