@@ -14,6 +14,7 @@
 #include "duckdb/main/settings.hpp"
 #include "duckdb/main/database.hpp"
 #include "duckdb/main/valid_checker.hpp"
+#include "duckdb/parallel/lock_notifier.hpp"
 #include "duckdb/storage/checkpoint_manager.hpp"
 #include "duckdb/storage/in_memory_block_manager.hpp"
 #include "duckdb/storage/single_file_block_manager.hpp"
@@ -254,12 +255,13 @@ bool StorageManager::HasWAL() const {
 	return true;
 }
 
-bool StorageManager::WALStartCheckpoint(MetaBlockPointer meta_block, CheckpointOptions &options,
-                                        ActiveCheckpointWrapper &active_checkpoint) {
+bool StorageManager::WALStartCheckpoint(optional_ptr<ClientContext> context, MetaBlockPointer meta_block,
+                                        CheckpointOptions &options, ActiveCheckpointWrapper &active_checkpoint) {
 	unique_lock<mutex> guard;
 	// Lock ordering: WAL lock -> transaction lock (in GetCheckpointTransaction)
 	if (!options.wal_lock) {
 		// not holding the WAL lock yet - grab it
+		LockNotifier lock_notifier {context, "StorageManager::WALLock"};
 		guard = GetWALLock();
 	}
 	if (ValidChecker::IsInvalidated(db.GetDatabase())) {

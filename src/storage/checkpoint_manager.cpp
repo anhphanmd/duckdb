@@ -230,7 +230,7 @@ void SingleFileCheckpointWriter::CreateCheckpoint() {
 	// If there is a context (non shutdown path): this will create a new connection for the checkpoint, then in
 	// WALStartCheckpoint we will create a transaction for the checkpoint.
 	ActiveCheckpointWrapper active_checkpoint(context, db, transaction_manager);
-	auto has_wal = storage_manager.WALStartCheckpoint(meta_block, options, active_checkpoint);
+	auto has_wal = storage_manager.WALStartCheckpoint(context, meta_block, options, active_checkpoint);
 
 	catalog_entry_vector_t catalog_entries;
 
@@ -343,6 +343,7 @@ void SingleFileCheckpointWriter::CreateCheckpoint() {
 		optional_ptr<unique_lock<mutex>> wal_lock;
 		if (!options.wal_lock) {
 			// not holding the WAL lock yet - grab it
+			LockNotifier lock_notifier {context, "SingleFileCheckpointWriter::WALLock"};
 			owned_wal_lock = storage_manager.GetWALLock();
 			wal_lock = owned_wal_lock;
 		} else {

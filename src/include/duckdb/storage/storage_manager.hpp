@@ -87,8 +87,8 @@ public:
 	//! Gets the WAL of the StorageManager, or nullptr, if there is no WAL.
 	optional_ptr<WriteAheadLog> GetWAL();
 	//! Write that we started a checkpoint to the WAL if there is one - returns whether or not there is a WAL
-	bool WALStartCheckpoint(MetaBlockPointer meta_block, CheckpointOptions &options,
-	                        ActiveCheckpointWrapper &active_checkpoint);
+	bool WALStartCheckpoint(optional_ptr<ClientContext> context, MetaBlockPointer meta_block,
+	                        CheckpointOptions &options, ActiveCheckpointWrapper &active_checkpoint);
 	//! Finishes a checkpoint
 	void WALFinishCheckpoint(unique_lock<mutex> &wal_lock);
 	// Get the WAL lock
