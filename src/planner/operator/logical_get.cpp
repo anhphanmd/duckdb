@@ -231,7 +231,7 @@ const Identifier &LogicalGet::GetColumnName(const ColumnIndex &index) const {
 		auto entry = virtual_columns.find(index.GetPrimaryIndex());
 		if (entry == virtual_columns.end()) {
 			if (index.IsRowIdColumn()) {
-				static const string rowid_str = "rowid";
+				static const Identifier rowid_str("rowid");
 				return rowid_str;
 			}
 			throw InternalException("Failed to find referenced virtual column %d", index.GetPrimaryIndex());
