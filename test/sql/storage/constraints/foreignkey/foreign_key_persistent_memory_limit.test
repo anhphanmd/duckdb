@@ -11,9 +11,6 @@ require no_alternative_verify
 load {TEST_DIR}/test_fk_persistent.db
 
 statement ok
-SET memory_limit = '1792kB';
-
-statement ok
 SET threads = 2;
 
 statement ok
@@ -29,6 +26,11 @@ statement ok
 INSERT INTO fk_integers VALUES (1), (2);
 
 restart
+
+# the tight limit only applies to the post-restart insert, which has to load the
+# persistent index - the setup above runs without it
+statement ok
+SET memory_limit = '1792kB';
 
 statement error
 INSERT INTO fk_integers VALUES (3);
