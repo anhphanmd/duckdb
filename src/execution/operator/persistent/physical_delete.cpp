@@ -42,6 +42,10 @@ public:
 		if (return_chunk) {
 			deleted_rows = make_uniq<RowIdDeduplicator>(context, vector<LogicalType> {LogicalType::ROW_TYPE});
 		}
+		// Take the table's checkpoint lock here, once per statement. The per-thread states below
+		// reuse it via the transaction's lock cache, so a DELETE racing a checkpoint blocks this
+		// thread only, instead of every pipeline task.
+		delete_state = storage.InitializeDelete(table, context, bound_constraints);
 	}
 
 	//! Protects deleted_rows and return_collection Combine()
@@ -50,6 +54,9 @@ public:
 	annotated_mutex index_lock;
 
 	atomic<idx_t> deleted_count;
+	//! Only held to keep the table's checkpoint lock alive for the statement; the mutable delete
+	//! state (verify_chunk, constraint_state) stays per-thread.
+	unique_ptr<TableDeleteState> delete_state;
 	ColumnDataCollection return_collection;
 	//! Global deleted row_ids (for cross-thread dedup in Sink; only accessed under return_lock)
 	unique_ptr<RowIdDeduplicator> deleted_rows DUCKDB_GUARDED_BY(return_lock);
