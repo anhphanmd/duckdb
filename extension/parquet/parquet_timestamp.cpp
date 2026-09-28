@@ -176,6 +176,10 @@ dtime_ns_t ParquetIntToTimeNs(const int64_t &raw_nanos) {
 	return dtime_ns_t(raw_nanos);
 }
 
+dtime_t ParquetNsIntToTime(const int64_t &raw_nanos) {
+	return Time::FromTimeNs(raw_nanos);
+}
+
 dtime_tz_t ParquetIntToTimeMsTZ(const int32_t &raw_millis) {
 	const int32_t MSECS_PER_DAY = Interval::MSECS_PER_SEC * Interval::SECS_PER_DAY;
 	const auto millis = ParquetWrapTime(raw_millis, MSECS_PER_DAY);

@@ -314,6 +314,8 @@ struct ParquetOptions {
 
 	bool binary_as_string = false;
 	bool variant_legacy_encoding = false;
+	//! Read TIME(NANOS) columns as TIME instead of TIME_NS. Set by MotherDuck for clients that predate TIME_NS.
+	bool time_ns_as_time = false;
 	shared_ptr<ParquetEncryptionConfig> encryption_config;
 
 	idx_t explicit_cardinality = 0;

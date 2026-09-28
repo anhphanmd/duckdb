@@ -266,6 +266,8 @@ Value ParquetStatisticsUtils::ConvertValueInternal(const LogicalType &type, cons
 				return Value();
 			}
 			return Value::TIME(Time::FromTimeMs(val));
+		case ParquetExtraTypeInfo::UNIT_NS:
+			return Value::TIME(Time::FromTimeNs(val));
 		case ParquetExtraTypeInfo::UNIT_MICROS:
 		default:
 			if (!ParquetTimeIsValid(val, Interval::MICROS_PER_DAY)) {
