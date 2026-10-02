@@ -147,6 +147,14 @@ timestamp_ns_t ParquetTimestampNsToTimestampNs(const int64_t &raw_ns) {
 	return result;
 }
 
+timestamp_t ParquetTimestampNsToTimestamp(const int64_t &raw_ts) {
+	timestamp_t input(raw_ts);
+	if (!input.IsFinite()) {
+		return input;
+	}
+	return Timestamp::FromEpochNanoSeconds(raw_ts);
+}
+
 date_t ParquetIntToDate(const int32_t &raw_date) {
 	return date_t(raw_date);
 }

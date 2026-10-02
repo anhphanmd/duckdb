@@ -474,6 +474,9 @@ LogicalType ParquetReader::DeriveLogicalType(const SchemaElement &s_ele, const P
 				throw NotImplementedException("Unimplemented TIMESTAMP encoding - missing UNIT");
 			}
 			if (s_ele.logicalType.TIMESTAMP.isAdjustedToUTC) {
+				if (s_ele.logicalType.TIMESTAMP.unit.__isset.NANOS && parquet_options.timestamp_tz_ns_as_timestamp_tz) {
+					return LogicalType::TIMESTAMP_TZ;
+				}
 				return LogicalType(ParquetTimestampTzLogicalType(schema.type_info));
 			}
 			return LogicalType(ParquetTimestampLogicalType(schema.type_info));
@@ -1410,6 +1413,9 @@ ParquetOptions::ParquetOptions(ClientContext &context) {
 	// setting that the client did not send, and old clients don't know about this one.
 	if (context.registered_state->Get<ClientContextState>("md_parquet_time_ns_as_time")) {
 		time_ns_as_time = true;
+	}
+	if (context.registered_state->Get<ClientContextState>("md_parquet_timestamp_tz_ns_as_timestamp_tz")) {
+		timestamp_tz_ns_as_timestamp_tz = true;
 	}
 }
 

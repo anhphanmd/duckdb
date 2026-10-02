@@ -33,6 +33,7 @@ timestamp_t ParquetTimestampMsToTimestamp(const int64_t &raw_ts);
 timestamp_ns_t ParquetTimestampMsToTimestampNs(const int64_t &raw_ms);
 timestamp_ns_t ParquetTimestampUsToTimestampNs(const int64_t &raw_us);
 timestamp_ns_t ParquetTimestampNsToTimestampNs(const int64_t &raw_ns);
+timestamp_t ParquetTimestampNsToTimestamp(const int64_t &raw_ts);
 
 date_t ParquetIntToDate(const int32_t &raw_date);
 //! Whether a raw TIME value is within a day, given the number of units in a day

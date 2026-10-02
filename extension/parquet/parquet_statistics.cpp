@@ -325,6 +325,9 @@ Value ParquetStatisticsUtils::ConvertValueInternal(const LogicalType &type, cons
 			case ParquetExtraTypeInfo::UNIT_MS:
 				timestamp_value = ParquetTimestampMsToTimestamp(val);
 				break;
+			case ParquetExtraTypeInfo::UNIT_NS:
+				timestamp_value = ParquetTimestampNsToTimestamp(val);
+				break;
 			case ParquetExtraTypeInfo::UNIT_MICROS:
 			default:
 				timestamp_value = timestamp_t(val);
