@@ -857,7 +857,12 @@ bool RowGroup::CheckZonemapSegments(CollectionScanState &state) {
 }
 
 bool RowGroup::RegisterScanIO(CollectionScanState &state, idx_t row_count, PrefetchState &prefetch_state) const {
-	if (!GetBlockManager().Prefetch()) {
+	if (!state.prefetch_resolved) {
+		// Prefetch() parses the storage_block_prefetch setting, so decide once per scan instead of per vector
+		state.prefetch_blocks = GetBlockManager().Prefetch();
+		state.prefetch_resolved = true;
+	}
+	if (!state.prefetch_blocks) {
 		return false;
 	}
 	const auto &column_ids = state.GetColumnIds();
