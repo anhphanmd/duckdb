@@ -4,6 +4,7 @@
 #include "duckdb/common/enums/memory_tag.hpp"
 #include "duckdb/common/file_system.hpp"
 #include "duckdb/common/map.hpp"
+#include "duckdb/common/string_util.hpp"
 #include "duckdb/main/client_context.hpp"
 #include "duckdb/main/database.hpp"
 #include "duckdb/main/settings.hpp"
@@ -51,14 +52,16 @@ bool CacheValidationInfo::IsExpired() const {
 
 class ExternalFileCache::ExternalFileCacheObjectCacheEntry : public ObjectCacheEntry {
 public:
-	ExternalFileCacheObjectCacheEntry(ExternalFileCache &cache_p, string path_p, idx_t generation_p)
-	    : cache(cache_p), cached_file(make_shared_ptr<CachedFile>(std::move(path_p), generation_p,
+	ExternalFileCacheObjectCacheEntry(ExternalFileCache &cache_p, string path_p, Identifier catalog_p,
+	                                  idx_t generation_p)
+	    : cache(cache_p), cached_file(make_shared_ptr<CachedFile>(std::move(path_p), std::move(catalog_p),
+	                                                              generation_p,
 	                                                              cache_p.GetBufferManager().GetBufferPool())) {
-		cache.InsertCachedFileKey(cached_file->path);
+		cache.InsertCachedFileKey(cached_file->key);
 	}
 
 	~ExternalFileCacheObjectCacheEntry() override {
-		cache.EraseCachedFileKey(cached_file->path);
+		cache.EraseCachedFileKey(cached_file->key);
 	}
 
 	static string ObjectType() {
@@ -72,7 +75,7 @@ public:
 	optional_idx GetEstimatedCacheMemory() const override {
 		// Filepath is stored at two places: in the object cache key and in the cached file object.
 		// Block metadata is reserved separately by the cached file as blocks are added and dropped.
-		return cached_file->path.size() * 2 + sizeof(CachedFile);
+		return cached_file->path.size() + cached_file->key.size() * 2 + sizeof(CachedFile);
 	}
 
 	shared_ptr<CachedFile> GetCachedFile() const {
@@ -183,8 +186,10 @@ idx_t ExternalFileCache::GetContentGeneration(CachedFile &cached_file) {
 	return cached_file.content_generation;
 }
 
-ExternalFileCache::CachedFile::CachedFile(string path_p, idx_t generation_p, BufferPool &buffer_pool)
-    : path(std::move(path_p)), generation(generation_p), block_reservation(MemoryTag::OBJECT_CACHE, buffer_pool, 0) {
+ExternalFileCache::CachedFile::CachedFile(string path_p, Identifier catalog_p, idx_t generation_p,
+                                          BufferPool &buffer_pool)
+    : path(std::move(path_p)), catalog(std::move(catalog_p)), key(CachedFileKey(path, catalog)),
+      generation(generation_p), block_reservation(MemoryTag::OBJECT_CACHE, buffer_pool, 0) {
 }
 
 void ExternalFileCache::CachedFile::UpdateBlockReservation() {
@@ -351,28 +356,43 @@ void ExternalFileCache::DeleteObjectCacheEntries(const vector<string> &paths) {
 	}
 }
 
-shared_ptr<ExternalFileCache::CachedFile> ExternalFileCache::GetOrCreateCachedFile(const string &path) {
+shared_ptr<ExternalFileCache::CachedFile> ExternalFileCache::GetOrCreateCachedFile(const string &path,
+                                                                                   const Identifier &catalog) {
+	const auto key = CachedFileKey(path, catalog);
 	auto &object_cache = buffer_manager.GetDatabase().GetObjectCache();
 	while (true) {
 		const auto current_generation = generation.load();
 		if (!enable) {
-			return make_shared_ptr<CachedFile>(path, current_generation, buffer_manager.GetBufferPool());
+			return make_shared_ptr<CachedFile>(path, catalog, current_generation, buffer_manager.GetBufferPool());
 		}
 
-		auto entry = object_cache.GetOrCreateWithTypePrefix<ExternalFileCacheObjectCacheEntry>(path, *this, path,
-		                                                                                       current_generation);
+		auto entry = object_cache.GetOrCreateWithTypePrefix<ExternalFileCacheObjectCacheEntry>(
+		    key, *this, path, catalog, current_generation);
 		auto cached_file = entry->GetCachedFile();
 
 		if (!enable) {
-			object_cache.DeleteWithTypePrefix<ExternalFileCacheObjectCacheEntry>(path);
-			return make_shared_ptr<CachedFile>(path, current_generation, buffer_manager.GetBufferPool());
+			object_cache.DeleteWithTypePrefix<ExternalFileCacheObjectCacheEntry>(key);
+			return make_shared_ptr<CachedFile>(path, catalog, current_generation, buffer_manager.GetBufferPool());
 		}
 		if (cached_file->generation != current_generation) {
-			object_cache.DeleteWithTypePrefix<ExternalFileCacheObjectCacheEntry>(path);
+			object_cache.DeleteWithTypePrefix<ExternalFileCacheObjectCacheEntry>(key);
 			continue;
+		}
+		// a path that spells another catalog's key must not reach that catalog's ranges, so it goes uncached
+		if (cached_file->catalog != catalog) {
+			return make_shared_ptr<CachedFile>(path, catalog, current_generation, buffer_manager.GetBufferPool());
 		}
 		return cached_file;
 	}
+}
+
+string ExternalFileCache::CachedFileKey(const string &path, const Identifier &catalog) {
+	if (catalog.empty()) {
+		return path;
+	}
+	// lowercased like Identifier compares, so one catalog maps to one key
+	const auto catalog_name = StringUtil::Lower(catalog.GetIdentifierName());
+	return to_string(catalog_name.size()) + ":" + catalog_name + ":" + path;
 }
 
 void ExternalFileCache::InsertCachedFileKey(const string &path) {

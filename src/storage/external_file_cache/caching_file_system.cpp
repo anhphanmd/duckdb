@@ -234,7 +234,7 @@ shared_ptr<CachingFileHandle::CachedFile> CachingFileHandle::EnsureCachedFileCur
 		if (needs_reopen) {
 			file_handle.reset();
 		}
-		cached_file = external_file_cache.GetOrCreateCachedFile(path.path);
+		cached_file = external_file_cache.GetOrCreateCachedFile(path.path, path.catalog);
 		current_cached_file = cached_file;
 	}
 
@@ -290,7 +290,7 @@ CachingFileHandle::CachingFileHandle(QueryContext context, CachingFileSystem &ca
       opener(opener_p), validate(ExternalFileCacheUtil::GetCacheValidationMode(path_p, context.GetClientContext(),
                                                                                caching_file_system_p.db)),
       cached_file(nullptr), position(0) {
-	cached_file = external_file_cache.GetOrCreateCachedFile(path_p.path);
+	cached_file = external_file_cache.GetOrCreateCachedFile(path_p.path, path_p.catalog);
 	if (!external_file_cache.IsEnabled() || Validate()) {
 		// If caching is disabled, or if we must validate cache entries, we always have to open the file
 		GetFileHandle();

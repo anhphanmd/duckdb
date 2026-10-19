@@ -67,7 +67,7 @@ public:
 	//! Cached files
 	struct CachedFile {
 	public:
-		CachedFile(string path_p, idx_t generation_p, BufferPool &buffer_pool);
+		CachedFile(string path_p, Identifier catalog_p, idx_t generation_p, BufferPool &buffer_pool);
 
 	public:
 		//! Resize the block metadata reservation to the current number of blocks.
@@ -75,6 +75,10 @@ public:
 
 	public:
 		const string path;
+		//! The catalog whose opens read this file's ranges (empty: none)
+		const Identifier catalog;
+		//! The object cache key: the path, prefixed by the catalog for a catalog's opens
+		const string key;
 		const idx_t generation;
 
 		mutable annotated_mutex map_lock;
@@ -114,9 +118,12 @@ public:
 	idx_t GetContentGeneration(CachedFile &cached_file);
 
 	BufferManager &GetBufferManager() const;
-	//! Gets the shared cached file for the given path, creating it if not yet present.
+	//! Gets the shared cached file for the given path and catalog, creating it if not yet present.
+	//! A catalog's opens get entries of their own, so ranges read with its secrets are not served to other opens.
 	//! When caching is disabled, returns a transient CachedFile that is not tracked in the cached file map.
-	shared_ptr<CachedFile> GetOrCreateCachedFile(const string &path);
+	shared_ptr<CachedFile> GetOrCreateCachedFile(const string &path, const Identifier &catalog = Identifier());
+	//! The object cache key of `path` opened on behalf of `catalog`
+	static string CachedFileKey(const string &path, const Identifier &catalog);
 
 	//! Allocate a buffer holding a cache block of the given file. Blocks of remote files spill to the
 	//! temporary directory when they are evicted, instead of being dropped and re-fetched from the

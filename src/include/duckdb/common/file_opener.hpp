@@ -31,6 +31,9 @@ struct FileOpenerInfo {
 	FileOpenerInfo(OpenFileInfo file_p) // NOLINT: allow implicit conversion from a file
 	    : file(std::move(file_p)) {
 	}
+	FileOpenerInfo(string path, Identifier catalog) : file(std::move(path)) {
+		file.catalog = std::move(catalog);
+	}
 
 	//! The file, with the options it is opened with, e.g. the secret to open it with
 	OpenFileInfo file;

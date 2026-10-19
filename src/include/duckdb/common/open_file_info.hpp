@@ -50,6 +50,8 @@ struct OpenFileInfo {
 	}
 
 	string path;
+	//! The catalog on whose behalf the file is opened: secrets scoped to that catalog apply (see BaseSecret::catalog)
+	Identifier catalog;
 	shared_ptr<ExtendedOpenFileInfo> extended_info;
 
 	//! The field of a file struct that holds the path of the file
