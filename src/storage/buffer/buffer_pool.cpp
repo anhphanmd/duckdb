@@ -453,7 +453,10 @@ void EvictionQueue::IterateUnloadableBlocks(FN fn) {
 	for (;;) {
 		// get a block to unpin from the queue
 		BufferEvictionNode node;
-		if (!q.try_dequeue(node)) {
+		// Purge parks surviving nodes in its own producer, which tokenless try_dequeue reaches last: take those first
+		const bool from_purged =
+		    purge_producer_token.valid() && q.try_dequeue_from_producer(purge_producer_token, node);
+		if (!from_purged && !q.try_dequeue(node)) {
 			// we could not dequeue any eviction node, so we try one more time,
 			// but more aggressively
 			if (!TryDequeueWithLock(node)) {

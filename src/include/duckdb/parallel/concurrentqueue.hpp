@@ -118,6 +118,11 @@ public:
 	bool enqueue_bulk(ProducerToken const &, It itemFirst, size_t count) {
 		return enqueue_bulk(itemFirst, count);
 	}
+	//! Dequeues from one producer's sub-queue; this single FIFO has none, so callers fall back to try_dequeue.
+	template <typename U>
+	bool try_dequeue_from_producer(ProducerToken const &, U &) {
+		return false;
+	}
 };
 
 } // namespace duckdb_moodycamel

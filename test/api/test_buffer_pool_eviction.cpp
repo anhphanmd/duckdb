@@ -14,6 +14,8 @@
 #include "duckdb/storage/storage_info.hpp"
 #include "test_helpers.hpp"
 
+#include <thread>
+
 using namespace duckdb; // NOLINT
 
 namespace {
@@ -538,6 +540,80 @@ TEST_CASE("Concurrent first spills and temporary buffer cleanup", "[storage][buf
 	for (const auto &info : bm.GetMemoryUsageInfo()) {
 		REQUIRE(info.evicted_data == 0);
 	}
+}
+
+// Purge parks live nodes in its own (oldest) producer: eviction must still prefer them over freshly unpinned blocks
+TEST_CASE("Test eviction queue: blocks kept alive by a purge are evicted before recently unpinned blocks",
+          "[storage][buffer_pool]") {
+	DuckDB db;
+	Connection con(db);
+	auto &context = *con.context;
+	auto &buffer_manager = BufferManager::GetBufferManager(context);
+	auto &buffer_pool = DatabaseInstance::GetDatabase(context).GetBufferPool();
+	const idx_t initial_memory = buffer_pool.GetUsedMemory();
+
+	constexpr idx_t buffer_size = 64 * 1024;
+	constexpr idx_t old_buffers = 64;
+	constexpr idx_t churn_buffers = 4;
+	// Enough pin/unpin cycles to pass the 32768-entry purge threshold and run several purges after that
+	constexpr idx_t churn_iterations = 65536;
+	constexpr idx_t new_threads = 4;
+	constexpr idx_t new_buffers_per_thread = 16;
+	constexpr idx_t buffers_to_evict = 16;
+	const idx_t actual_alloc_size = BufferManager::GetAllocSize(buffer_size + Storage::DEFAULT_BLOCK_HEADER_SIZE);
+	const idx_t total_buffers = old_buffers + churn_buffers + new_threads * new_buffers_per_thread;
+	buffer_pool.SetLimit(initial_memory + 2 * total_buffers * actual_alloc_size, EXCEPTION_POSTSCRIPT);
+
+	// Old blocks: unpinned once, never touched again
+	vector<shared_ptr<BlockHandle>> old_handles;
+	for (idx_t i = 0; i < old_buffers; i++) {
+		auto pin = buffer_manager.Allocate(MemoryTag::EXTENSION, buffer_size, /*can_destroy=*/true);
+		old_handles.push_back(pin.GetBlockHandle());
+	}
+
+	// Every unpin enqueues a node and kills the previous one, so the queue grows until purges start
+	vector<shared_ptr<BlockHandle>> churn_handles;
+	for (idx_t i = 0; i < churn_buffers; i++) {
+		auto pin = buffer_manager.Allocate(MemoryTag::EXTENSION, buffer_size, /*can_destroy=*/true);
+		churn_handles.push_back(pin.GetBlockHandle());
+	}
+	for (idx_t i = 0; i < churn_iterations; i++) {
+		auto pin = buffer_manager.Pin(churn_handles[i % churn_buffers]);
+	}
+
+	// New blocks, unpinned from other threads, so their nodes sit in newer producers
+	vector<vector<shared_ptr<BlockHandle>>> new_handles(new_threads);
+	vector<std::thread> threads;
+	for (idx_t t = 0; t < new_threads; t++) {
+		threads.emplace_back([&, t]() {
+			for (idx_t i = 0; i < new_buffers_per_thread; i++) {
+				auto pin = buffer_manager.Allocate(MemoryTag::EXTENSION, buffer_size, /*can_destroy=*/true);
+				new_handles[t].push_back(pin.GetBlockHandle());
+			}
+		});
+	}
+	for (auto &thread : threads) {
+		thread.join();
+	}
+
+	buffer_pool.SetLimit(buffer_pool.GetUsedMemory() - buffers_to_evict * actual_alloc_size, EXCEPTION_POSTSCRIPT);
+
+	idx_t old_evicted = 0;
+	for (auto &handle : old_handles) {
+		if (handle->GetMemory().GetState() == BlockState::BLOCK_UNLOADED) {
+			old_evicted++;
+		}
+	}
+	idx_t new_evicted = 0;
+	for (auto &handles : new_handles) {
+		for (auto &handle : handles) {
+			if (handle->GetMemory().GetState() == BlockState::BLOCK_UNLOADED) {
+				new_evicted++;
+			}
+		}
+	}
+	REQUIRE(old_evicted > 0);
+	REQUIRE(new_evicted == 0);
 }
 
 #endif
