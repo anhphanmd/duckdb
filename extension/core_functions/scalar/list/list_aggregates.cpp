@@ -52,8 +52,33 @@ struct ListAggregatesBindData : public FunctionData {
 	static unique_ptr<ListAggregatesBindData> Deserialize(Deserializer &deserializer) {
 		auto stype = deserializer.ReadProperty<LogicalType>(1, "stype");
 		auto aggr_expr = deserializer.ReadProperty<unique_ptr<Expression>>(2, "aggr_expr");
+		ReplaceElementPlaceholder(deserializer.Get<ClientContext &>(), aggr_expr);
 		auto result = make_uniq<ListAggregatesBindData>(std::move(stype), std::move(aggr_expr));
 		return result;
+	}
+
+	//! Pre-v2.0 plans hold a NULL constant of the element type as the first child instead of a reference to the list
+	//! elements. Replaces it with that reference, and binds the aggregate again over the elements if its bind derived
+	//! further arguments (e.g. a collation key) from the constant.
+	static void ReplaceElementPlaceholder(ClientContext &context, unique_ptr<Expression> &aggr_expr) {
+		if (aggr_expr->GetExpressionClass() != ExpressionClass::BOUND_AGGREGATE) {
+			return;
+		}
+		auto &aggr = aggr_expr->Cast<BoundAggregateExpression>();
+		auto &children = aggr.GetChildrenMutable();
+		if (children.empty() || children[0]->GetExpressionClass() != ExpressionClass::BOUND_CONSTANT) {
+			return;
+		}
+		auto element_type = children[0]->GetReturnType();
+		if (children.size() == 1) {
+			// rebinding would drop arguments the old bind consumed into the bind data
+			children[0] = make_uniq<BoundReferenceExpression>(element_type, idx_t(0));
+			return;
+		}
+		vector<unique_ptr<Expression>> elements;
+		elements.push_back(make_uniq<BoundReferenceExpression>(element_type, idx_t(0)));
+		FunctionBinder function_binder(context);
+		aggr_expr = function_binder.BindAggregateFunction(aggr.Function().GetDefinition(), std::move(elements));
 	}
 
 	static void SerializeFunction(Serializer &serializer, const optional_ptr<FunctionData> bind_data_p,
