@@ -42,6 +42,8 @@ struct TableFunctionFileBindInput {
 	//! (Optional) The bind data an earlier bind of this same file produced, when it was bound before to determine
 	//! the schema of the scan. The bind can take whatever it read from the file from there again
 	optional_ptr<const FunctionData> file_bind_data;
+	//! The catalog the scan reads the file for; kept out of the file value, which SQL can construct
+	Identifier catalog;
 
 	bool HasExpectedSchema() const {
 		return expected_names && expected_types;
@@ -61,7 +63,9 @@ struct TableFunctionFileBindInput {
 			throw BinderException("%s reads a single file - given as a VARCHAR path or as a file struct, not as %s",
 			                      input.table_function.GetName(), file.type().ToString());
 		}
-		return OpenFileInfo::FromValue(file, input.table_function.GetName());
+		auto result = OpenFileInfo::FromValue(file, input.table_function.GetName());
+		result.catalog = Get(input).catalog;
+		return result;
 	}
 };
 
