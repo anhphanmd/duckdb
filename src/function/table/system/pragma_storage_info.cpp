@@ -7,6 +7,8 @@
 #include "duckdb/common/atomic.hpp"
 #include "duckdb/common/mutex.hpp"
 #include "duckdb/execution/partition_info.hpp"
+#include "duckdb/main/client_context.hpp"
+#include "duckdb/main/client_context_state.hpp"
 #include "duckdb/parallel/lock_notifier.hpp"
 #include "duckdb/parallel/task_scheduler.hpp"
 #include "duckdb/storage/data_table.hpp"
@@ -19,12 +21,14 @@
 namespace duckdb {
 
 struct PragmaStorageFunctionData : public TableFunctionData {
-	PragmaStorageFunctionData(TableCatalogEntry &table_entry, ColumnSegmentInfoScanOptions options)
-	    : table_entry(table_entry), options(options) {
+	PragmaStorageFunctionData(TableCatalogEntry &table_entry, ColumnSegmentInfoScanOptions options,
+	                          bool stats_as_varchar)
+	    : table_entry(table_entry), options(options), stats_as_varchar(stats_as_varchar) {
 	}
 
 	TableCatalogEntry &table_entry;
 	ColumnSegmentInfoScanOptions options;
+	bool stats_as_varchar;
 };
 
 struct PragmaStorageGlobalState : public GlobalTableFunctionState {
@@ -53,6 +57,13 @@ struct PragmaStorageLocalState : public LocalTableFunctionState {
 
 static unique_ptr<FunctionData> PragmaStorageInfoBind(ClientContext &context, TableFunctionBindInput &input,
                                                       vector<LogicalType> &return_types, vector<Identifier> &names) {
+	// MotherDuck-only: clients before DuckDB 2.0 bind a populated segment_info column and a VARCHAR stats column,
+	// and the server rebinds their plan, so it must produce the same schema. A registered state instead of a
+	// setting, because the MotherDuck server resets any session setting that the client did not send, and old
+	// clients don't know about this one.
+	bool pre_2_0_client =
+	    context.registered_state->Get<ClientContextState>("md_pragma_storage_info_pre_2_0_schema") != nullptr;
+
 	names.emplace_back("row_group_id");
 	return_types.emplace_back(LogicalType::BIGINT);
 
@@ -81,7 +92,7 @@ static unique_ptr<FunctionData> PragmaStorageInfoBind(ClientContext &context, Ta
 	return_types.emplace_back(LogicalType::VARCHAR);
 
 	names.emplace_back("stats");
-	return_types.emplace_back(LogicalType::VARIANT());
+	return_types.emplace_back(pre_2_0_client ? LogicalType::VARCHAR : LogicalType::VARIANT());
 
 	names.emplace_back("has_updates");
 	return_types.emplace_back(LogicalType::BOOLEAN);
@@ -110,6 +121,9 @@ static unique_ptr<FunctionData> PragmaStorageInfoBind(ClientContext &context, Ta
 		}
 		options.loaded_segments_only = loaded_only_entry->second.GetValue<bool>();
 	}
+	if (pre_2_0_client) {
+		options.include_segment_info = true;
+	}
 
 	// segment_info is only emitted when the (expensive) per-segment info was actually collected.
 	if (options.include_segment_info) {
@@ -131,7 +145,7 @@ static unique_ptr<FunctionData> PragmaStorageInfoBind(ClientContext &context, Ta
 	qname = Binder::BindTableName(retriever, qname);
 	auto &table_entry = Catalog::GetEntry<TableCatalogEntry>(context, qname);
 	Binder::RegisterEntryRead(input.binder, context, table_entry);
-	return make_uniq<PragmaStorageFunctionData>(table_entry, options);
+	return make_uniq<PragmaStorageFunctionData>(table_entry, options, pre_2_0_client);
 }
 
 unique_ptr<GlobalTableFunctionState> PragmaStorageInfoInitGlobal(ClientContext &context,
@@ -231,7 +245,13 @@ static void PragmaStorageInfoFunction(ClientContext &context, TableFunctionInput
 		start.Append(Value::BIGINT(NumericCast<int64_t>(entry.segment_start)));
 		count_col.Append(Value::BIGINT(NumericCast<int64_t>(entry.segment_count)));
 		compression.Append(Value(entry.compression_type));
-		stats.Append(entry.segment_stats);
+		if (bind_data.stats_as_varchar) {
+			// The text of the 2.0 stats struct, which isn't the 1.x format ("[Min: 1, Max: 4][Has Null: ...]"):
+			// recreating that would mean carrying the per-type formatting that 2.0 removed.
+			stats.Append(Value(entry.segment_stats.ToString()));
+		} else {
+			stats.Append(entry.segment_stats);
+		}
 		has_updates.Append(Value::BOOLEAN(entry.has_updates));
 		persistent.Append(Value::BOOLEAN(entry.persistent));
 		if (entry.persistent) {
