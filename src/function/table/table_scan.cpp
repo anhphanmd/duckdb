@@ -596,10 +596,7 @@ public:
 			case PersistentScanResult::YIELD:
 				return true;
 			case PersistentScanResult::NEXT_VECTOR:
-				// the prepared vector was filtered out, we got to return control before scanning the next one
-				if (TryYieldControl(data_p)) {
-					return true;
-				}
+				// the vector was filtered out: keep decoding this job, a yield per vector multiplies the task steps
 				continue;
 			case PersistentScanResult::EXHAUSTED:
 				break;
