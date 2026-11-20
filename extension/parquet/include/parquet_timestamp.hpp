@@ -42,7 +42,6 @@ dtime_t ParquetMsIntToTime(const int32_t &raw_millis);
 dtime_t ParquetIntToTime(const int64_t &raw_micros);
 
 dtime_ns_t ParquetIntToTimeNs(const int64_t &raw_nanos);
-dtime_t ParquetNsIntToTime(const int64_t &raw_nanos);
 
 dtime_tz_t ParquetIntToTimeMsTZ(const int32_t &raw_millis);
 dtime_tz_t ParquetIntToTimeTZ(const int64_t &raw_micros);

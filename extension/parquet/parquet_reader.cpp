@@ -492,8 +492,6 @@ LogicalType ParquetReader::DeriveLogicalType(const SchemaElement &s_ele, const P
 			}
 			if (s_ele.logicalType.TIME.isAdjustedToUTC) {
 				return LogicalType(ParquetTimeTzLogicalType(schema.type_info));
-			} else if (s_ele.logicalType.TIME.unit.__isset.NANOS && parquet_options.time_ns_as_time) {
-				return LogicalType::TIME;
 			}
 			return LogicalType(ParquetTimeLogicalType(schema.type_info));
 		}
@@ -1411,9 +1409,6 @@ ParquetOptions::ParquetOptions(ClientContext &context) {
 	context.TryGetCurrentSetting("debug_delta_only_variant_encoding_enabled", variant_legacy_encoding);
 	// MotherDuck-only: a registered state instead of a setting, because the MotherDuck server resets any session
 	// setting that the client did not send, and old clients don't know about this one.
-	if (context.registered_state->Get<ClientContextState>("md_parquet_time_ns_as_time")) {
-		time_ns_as_time = true;
-	}
 	if (context.registered_state->Get<ClientContextState>("md_parquet_timestamp_tz_ns_as_timestamp_tz")) {
 		timestamp_tz_ns_as_timestamp_tz = true;
 	}
