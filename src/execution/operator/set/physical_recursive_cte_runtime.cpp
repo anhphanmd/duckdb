@@ -220,6 +220,10 @@ public:
 		return TaskExecutionResult::TASK_FINISHED;
 	}
 
+	string TaskType() const override {
+		return "RecursiveCTETask";
+	}
+
 private:
 	// Keep partial execution reasonably coarse so blocked pipelines make progress without creating tiny tasks.
 	static constexpr const idx_t PARTIAL_CHUNK_COUNT = 50;
