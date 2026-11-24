@@ -635,6 +635,9 @@ void SingleFileBlockManager::CreateNewDatabase(QueryContext context) {
 
 void SingleFileBlockManager::LoadExistingDatabase(QueryContext context) {
 	handle = DatabaseHandle::Open(context, db, path, options, DatabaseOpenMode::OPEN_EXISTING_FILE);
+	if (IsRemote()) {
+		max_prefetch_run_size = 32ULL * 1024 * 1024;
+	}
 	handle->CheckMagicBytes(context);
 
 	// otherwise, we check the metadata of the file

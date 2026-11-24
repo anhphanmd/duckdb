@@ -39,6 +39,8 @@ public:
 
 	//! The buffer manager
 	BufferManager &buffer_manager;
+	//! The largest read a prefetch run of adjacent blocks merges into
+	idx_t max_prefetch_run_size = 256ULL * 1024;
 
 public:
 	BufferManager &GetBufferManager() const {

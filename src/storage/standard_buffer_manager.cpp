@@ -310,9 +310,9 @@ StandardBufferManager::RegisterPrefetch(vector<shared_ptr<BlockHandle>> &handles
 		return plan;
 	}
 	// each run is read with a single pread into one staging buffer, cap the read size
-	// TODO: remove when this is configurable upstream
-	static constexpr idx_t MAX_PREFETCH_RUN_SIZE = 256ULL * 1024;
-	const idx_t block_size = to_be_loaded.begin()->second->GetBlockAllocSize();
+	const auto &first_handle = *to_be_loaded.begin()->second;
+	const idx_t max_run_size = first_handle.GetBlockManager().max_prefetch_run_size;
+	const idx_t block_size = first_handle.GetBlockAllocSize();
 	for (auto it = to_be_loaded.begin(); it != to_be_loaded.end(); ++it) {
 		auto &entry = *it;
 		bool new_run = plan.empty() ||
@@ -320,7 +320,7 @@ StandardBufferManager::RegisterPrefetch(vector<shared_ptr<BlockHandle>> &handles
 		if (!new_run) {
 			const auto run_size = plan.back().handles.size() * block_size;
 			// the cap is strict: a run never grows past it
-			new_run = run_size + block_size > MAX_PREFETCH_RUN_SIZE;
+			new_run = run_size + block_size > max_run_size;
 		}
 		if (new_run) {
 			// the block is not adjacent to the previous block or the run is full, start a new run
