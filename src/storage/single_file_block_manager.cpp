@@ -635,9 +635,6 @@ void SingleFileBlockManager::CreateNewDatabase(QueryContext context) {
 
 void SingleFileBlockManager::LoadExistingDatabase(QueryContext context) {
 	handle = DatabaseHandle::Open(context, db, path, options, DatabaseOpenMode::OPEN_EXISTING_FILE);
-	if (IsRemote()) {
-		max_prefetch_run_size = 32ULL * 1024 * 1024;
-	}
 	handle->CheckMagicBytes(context);
 
 	// otherwise, we check the metadata of the file
@@ -1153,6 +1150,10 @@ bool SingleFileBlockManager::Prefetch() {
 	default:
 		throw InternalException("Unknown StorageBlockPrefetch type");
 	}
+}
+
+idx_t SingleFileBlockManager::MaxPrefetchRunSize() {
+	return IsRemote() ? 32ULL * 1024 * 1024 : BlockManager::MaxPrefetchRunSize();
 }
 
 unique_ptr<Block> SingleFileBlockManager::ConvertBlock(block_id_t block_id, FileBuffer &source_buffer) {

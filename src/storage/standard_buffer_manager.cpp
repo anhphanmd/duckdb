@@ -311,7 +311,7 @@ StandardBufferManager::RegisterPrefetch(vector<shared_ptr<BlockHandle>> &handles
 	}
 	// each run is read with a single pread into one staging buffer, cap the read size
 	const auto &first_handle = *to_be_loaded.begin()->second;
-	const idx_t max_run_size = first_handle.GetBlockManager().max_prefetch_run_size;
+	const idx_t max_run_size = first_handle.GetBlockManager().MaxPrefetchRunSize();
 	const idx_t block_size = first_handle.GetBlockAllocSize();
 	for (auto it = to_be_loaded.begin(); it != to_be_loaded.end(); ++it) {
 		auto &entry = *it;

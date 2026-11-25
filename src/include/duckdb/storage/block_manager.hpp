@@ -39,8 +39,6 @@ public:
 
 	//! The buffer manager
 	BufferManager &buffer_manager;
-	//! The largest read a prefetch run of adjacent blocks merges into
-	idx_t max_prefetch_run_size = 256ULL * 1024;
 
 public:
 	BufferManager &GetBufferManager() const {
@@ -98,6 +96,10 @@ public:
 	//! Whether or not to prefetch
 	virtual bool Prefetch() {
 		return false;
+	}
+	//! The largest read a prefetch run of adjacent blocks merges into
+	virtual idx_t MaxPrefetchRunSize() {
+		return 256ULL * 1024;
 	}
 
 	//! Sync changes made to the block manager
