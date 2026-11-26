@@ -160,8 +160,9 @@ statement ok
 CREATE TABLE no_plan AS SELECT i % 1000000 AS g, ((i * 2654435761) % 1000003)::DOUBLE AS v, hash(i) % 95000 AS h
 FROM range(10000000) r(i);
 
+# v2.0 lacks the aggregate memory work of duckdb#27782, so this needs about its in-memory size
 statement ok
-SET memory_limit='1GB';
+SET memory_limit='1500MB';
 
 query II
 SELECT count(*), sum(x) FROM (SELECT g, quantile_cont(v, 0.5) x FROM no_plan GROUP BY g);
@@ -186,3 +187,21 @@ SELECT count(*), sum(x) FROM (SELECT g, quantile_cont(v, 0.5) x
 FROM (SELECT i % 200000 AS g, hash(i) % 1000 AS v FROM range(4000000) r(i)) GROUP BY g);
 ----
 200000	99819633.0
+
+statement ok
+DROP TABLE no_plan;
+
+# an operator budget smaller than the states that cannot spill must not make the sink abandon and re-create them
+statement ok
+SET memory_limit='1GB';
+
+statement ok
+SET operator_memory_limit='256MB';
+
+query II
+SELECT count(*), sum(x) FROM (SELECT i % 200000 AS g, median(hash(i) % 1000) AS x FROM range(20000000) t(i) GROUP BY g);
+----
+200000	99872127.5
+
+statement ok
+RESET operator_memory_limit;

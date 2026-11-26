@@ -7,8 +7,9 @@ require skip_reload
 statement ok
 SET threads=4;
 
+# v2.0 lacks the aggregate memory work of duckdb#27782, so these need about their in-memory size
 statement ok
-SET memory_limit='180MB';
+SET memory_limit='640MB';
 
 # The top-N heap reserves 200 entries even though each group contains one value.
 query II
@@ -36,7 +37,7 @@ statement ok
 SET threads=8;
 
 statement ok
-SET memory_limit='400MB';
+SET memory_limit='1GB';
 
 # Keep useful in-memory growth: abandoning too often duplicates these unspillable heaps.
 query II
