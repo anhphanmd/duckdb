@@ -579,6 +579,10 @@ bool MemoryPressure(RadixHTGlobalSinkState &gstate, RadixHTLocalSinkState &lstat
 		// abandoning duplicates nothing that cannot spill
 		return true;
 	}
+	if (!gstate.external) {
+		// abandoning keeps the rows and only re-creates the states, so it frees nothing
+		return false;
+	}
 	const auto spillable_size = gstate.SpillableSize(ht);
 	const auto arena_size = ht.GetAggregateAllocator()->AllocationSize();
 	// Preserve growth opportunities when spilling rows would reclaim little compared with the arena.
