@@ -89,8 +89,7 @@ StorageManager &ColumnData::GetStorageManager() const {
 }
 
 bool ColumnData::HasUpdates() const {
-	lock_guard<mutex> update_guard(update_lock);
-	return updates.get();
+	return has_update_segment.load(std::memory_order_acquire);
 }
 
 bool ColumnData::HasChanges(idx_t start_row, idx_t end_row) const {
@@ -375,6 +374,7 @@ void ColumnData::UpdateInternal(TransactionData transaction, DuckTableEntry &tab
 	lock_guard<mutex> update_guard(update_lock);
 	if (!updates) {
 		updates = make_uniq<UpdateSegment>(*this);
+		has_update_segment.store(true, std::memory_order_release);
 	}
 	updates->Update(transaction, table_entry, column_index, update_vector, row_ids, update_count, base_vector,
 	                row_group_start);
