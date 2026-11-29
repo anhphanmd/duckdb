@@ -298,7 +298,8 @@ private:
 	//! Immortal infos (e.g. the one behind LogicalType::INTEGER) are shared without ref-counting and never freed.
 	bool immortal = false;
 	//! Atomic intrusive ref-count. This comes after the other members to avoid extra padding.
-	mutable atomic<uint32_t> ref_count {0};
+	//! On its own cache line, away from id/physical_type that every type check reads
+	alignas(64) mutable atomic<uint32_t> ref_count {0};
 
 public:
 	string alias;

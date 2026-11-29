@@ -15,6 +15,7 @@
 #include "duckdb/storage/table/segment_tree.hpp"
 #include "duckdb/storage/table/column_segment_tree.hpp"
 #include "duckdb/common/mutex.hpp"
+#include "duckdb/common/atomic.hpp"
 #include "duckdb/common/enums/scan_vector_type.hpp"
 #include "duckdb/common/enums/scan_options.hpp"
 #include "duckdb/common/serializer/serialization_traits.hpp"
@@ -279,6 +280,8 @@ protected:
 	mutable mutex update_lock;
 	//! The updates for this column segment
 	unique_ptr<UpdateSegment> updates;
+	//! Set once updates is created (never reset), so scans can check for updates without taking update_lock
+	atomic<bool> has_update_segment {false};
 	//! The lock for the stats
 	mutable mutex stats_lock;
 	//! Total transient allocation size
