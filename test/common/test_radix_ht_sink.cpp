@@ -652,7 +652,7 @@ TEST_CASE("Failed adaptive growth preserves rows and falls back to the existing 
 	{
 		auto competing_allocation =
 		    manager.GetBufferAllocator().Allocate(manager.GetMaxMemory() - manager.GetUsedMemory() - 65536);
-		REQUIRE_FALSE(local.adaptivity.HandleSinkBoundary(global, local, false));
+		REQUIRE(local.adaptivity.HandleSinkBoundary(global, local, false) == RadixHTAdaptivity::SinkResult::ABANDONED);
 		REQUIRE_FALSE(local.ht->GetAdaptivityState().HLLEnabled());
 		REQUIRE(local.ht->Capacity() == old_capacity);
 		REQUIRE(local.local_sink_capacity == old_capacity);
