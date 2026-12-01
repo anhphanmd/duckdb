@@ -1718,24 +1718,21 @@ static void PublishDeferredRuntimeFilters(ClientContext &context, JoinHashTable 
 	gstate.deferred_runtime_filters.clear();
 }
 
-enum class DynamicMinMaxFilterMode { PRUNING_ONLY, ROW_FILTERING, ADAPTIVE };
-
 static void CreateDynamicMinMaxFilter(const PhysicalComparisonJoin &op, const JoinFilterPushdownFilter &info,
                                       const ProjectionIndex &filter_col_idx, unique_ptr<Expression> filter_expr,
-                                      const LogicalType &column_type, DynamicMinMaxFilterMode mode) {
+                                      const LogicalType &column_type, bool selectivity_optional) {
 	if (!filter_expr) {
 		return;
 	}
-	if (mode == DynamicMinMaxFilterMode::ADAPTIVE) {
+	if (selectivity_optional) {
 		info.dynamic_filters->PushFilter(
 		    op, filter_col_idx,
 		    CreateSelectivityOptionalExpressionFilter(std::move(filter_expr), column_type,
 		                                              SelectivityOptionalFilterType::MIN_MAX));
 	} else {
-		if (mode == DynamicMinMaxFilterMode::PRUNING_ONLY) {
-			filter_expr = CreateOptionalFilterExpression(std::move(filter_expr), column_type);
-		}
-		info.dynamic_filters->PushFilter(op, filter_col_idx, make_uniq<ExpressionFilter>(std::move(filter_expr)));
+		info.dynamic_filters->PushFilter(
+		    op, filter_col_idx,
+		    make_uniq<ExpressionFilter>(CreateOptionalFilterExpression(std::move(filter_expr), column_type)));
 	}
 }
 
@@ -1837,7 +1834,7 @@ static void CreateDynamicMinMaxFilters(const PhysicalComparisonJoin &op, const J
                                        ClientContext &context, const JoinFilterPushdownColumn &column,
                                        ProjectionIndex filter_col_idx, ExpressionType cmp, const Value &min_val,
                                        const Value &max_val, const LogicalType &condition_type,
-                                       bool reconstruct_expression, DynamicMinMaxFilterMode mode) {
+                                       bool reconstruct_expression, bool selectivity_optional) {
 	auto filter_column_type = reconstruct_expression ? column.storage_type : condition_type;
 	const auto retain_nulls = cmp == ExpressionType::COMPARE_NOT_DISTINCT_FROM;
 	switch (cmp) {
@@ -1849,7 +1846,7 @@ static void CreateDynamicMinMaxFilters(const PhysicalComparisonJoin &op, const J
 		    op, info, filter_col_idx,
 		    CreateJoinFilterComparisonExpression(context, column, ExpressionType::COMPARE_GREATERTHANOREQUALTO, min_val,
 		                                         condition_type, reconstruct_expression, retain_nulls),
-		    filter_column_type, mode);
+		    filter_column_type, selectivity_optional);
 		break;
 	}
 	default:
@@ -1864,7 +1861,7 @@ static void CreateDynamicMinMaxFilters(const PhysicalComparisonJoin &op, const J
 		    op, info, filter_col_idx,
 		    CreateJoinFilterComparisonExpression(context, column, ExpressionType::COMPARE_LESSTHANOREQUALTO, max_val,
 		                                         condition_type, reconstruct_expression, retain_nulls),
-		    filter_column_type, mode);
+		    filter_column_type, selectivity_optional);
 		break;
 	}
 	default:
@@ -1948,8 +1945,7 @@ unique_ptr<DataChunk> JoinFilterPushdownInfo::FinalizeFilters(ClientContext &con
 					// min != max - generate range filters for non-equality comparisons.
 					// For non-equalities, the range must be half-open.
 					CreateDynamicMinMaxFilters(op, info, context, pushdown_column, filter_col_idx, cmp, min_val,
-					                           max_val, condition_type, reconstruct_filter_expression,
-					                           DynamicMinMaxFilterMode::ADAPTIVE);
+					                           max_val, condition_type, reconstruct_filter_expression, true);
 					continue;
 				}
 
@@ -1987,17 +1983,12 @@ unique_ptr<DataChunk> JoinFilterPushdownInfo::FinalizeFilters(ClientContext &con
 					}
 				}
 
-				const bool emit_bloom_filter = allow_bloom_filters && can_emit_runtime_filters && ht && gstate &&
-				                               CanUseBloomFilter(info, context, op, cmp, ht) &&
-				                               (ht->HasPublishableBloomFilter() || allow_prefix_range_filters);
-				// An IN filter only prunes statistics; retain row filtering when there is no Bloom/PRF.
-				if (!pushed_in_filter || !emit_bloom_filter) {
-					const auto mode = emit_bloom_filter ? DynamicMinMaxFilterMode::PRUNING_ONLY
-					                                    : DynamicMinMaxFilterMode::ROW_FILTERING;
+				if (!pushed_in_filter) {
 					CreateDynamicMinMaxFilters(op, info, context, pushdown_column, filter_col_idx, cmp, min_val,
-					                           max_val, condition_type, reconstruct_filter_expression, mode);
+					                           max_val, condition_type, reconstruct_filter_expression, false);
 				}
-				if (emit_bloom_filter) {
+				if (allow_bloom_filters && can_emit_runtime_filters && ht && gstate &&
+				    CanUseBloomFilter(info, context, op, cmp, ht)) {
 					if (ht->HasPublishableBloomFilter()) {
 						// a complete filter was accumulated during Sink (external joins build it there)
 						DeferRuntimeFilter(DeferredRuntimeFilterType::BLOOM_FILTER, op, info, pushdown_column,
