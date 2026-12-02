@@ -1,5 +1,5 @@
 # name: test/sql/types/struct/tuple_old_storage_attach.test
-# description: A v1.0.0 database with unnamed STRUCT columns can be attached, but TUPLE columns cannot be created in it
+# description: A v1.0.0 database with unnamed STRUCT columns can be attached, but no rows can be appended to TUPLE columns in it
 # group: [struct]
 
 require vector_size 2048
@@ -20,18 +20,38 @@ SELECT typeof(s), s FROM old.e
 ----
 TUPLE(INTEGER)	(1,)
 
-# existing tables stay usable
-statement ok
-INSERT INTO old.e VALUES ((2,))
-
-# but no new TUPLE columns can be created
+# existing tables stay readable, but no rows can be appended to a TUPLE column
 statement error
+INSERT INTO old.e VALUES ((2,))
+----
+TUPLE columns are not supported in storage versions prior to v2.0.0
+
+# like in v1.5, tables with a TUPLE column can be created as long as they stay empty
+statement ok
 CREATE TABLE old.t2(a TUPLE(INTEGER))
+
+statement error
+INSERT INTO old.t2 VALUES ((1,))
+----
+TUPLE columns are not supported in storage versions prior to v2.0.0
+
+statement ok
+CREATE TABLE old.t3 AS SELECT (1, 2) AS a WHERE false
+
+statement ok
+CREATE TABLE old.t4 AS SELECT (a, b) AS t FROM (SELECT range AS a, range AS b FROM range(500000)) WHERE a % 7 = 100
+
+query II
+SELECT typeof(a), count(*) FROM old.t3 GROUP BY ALL
+----
+
+statement error
+CREATE TABLE old.empty_tuple AS SELECT row() AS a WHERE false
 ----
 TUPLE columns are not supported in storage versions prior to v2.0.0
 
 statement error
-CREATE TABLE old.t2 AS SELECT (1, 2) AS a
+CREATE TABLE old.t5 AS SELECT (1, 2) AS a
 ----
 TUPLE columns are not supported in storage versions prior to v2.0.0
 
@@ -39,3 +59,19 @@ statement error
 ALTER TABLE old.e ADD COLUMN b TUPLE(INTEGER)
 ----
 TUPLE columns are not supported in storage versions prior to v2.0.0
+
+statement ok
+DETACH old
+
+statement ok
+ATTACH '{TEST_DIR}/tuple_v1_0_0.db' AS old
+
+query I
+SELECT column_type FROM (DESCRIBE old.t3)
+----
+TUPLE(INTEGER, INTEGER)
+
+query I
+SELECT count(*) FROM old.e
+----
+1

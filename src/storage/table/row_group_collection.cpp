@@ -16,6 +16,8 @@
 #include "duckdb/storage/checkpoint/table_data_writer.hpp"
 #include "duckdb/storage/data_table.hpp"
 #include "duckdb/storage/metadata/metadata_reader.hpp"
+#include "duckdb/storage/storage_info.hpp"
+#include "duckdb/storage/storage_manager.hpp"
 #include "duckdb/storage/table/append_state.hpp"
 #include "duckdb/storage/table/column_checkpoint_state.hpp"
 #include "duckdb/storage/table/data_table_info.hpp"
@@ -684,10 +686,31 @@ void RowGroupCollection::InitializeAppend(TableAppendState &state) {
 	InitializeAppend(tdata, state);
 }
 
+// TUPLEs are stored as unnamed STRUCTs on disk, which older engines reject once the column holds rows
+// DuckTableEntry defers its TUPLE check at table creation (CheckTypeIsSupported) to this one
+static void VerifyTupleStorage(AttachedDatabase &db, const vector<LogicalType> &types) {
+	auto &storage_manager = db.GetStorageManager();
+	const auto storage_version = storage_manager.GetStorageVersion();
+	if (storage_version >= StorageVersion::V2_0_0 || !storage_manager.IsLoaded()) {
+		return;
+	}
+	for (auto &type : types) {
+		if (TypeVisitor::Contains(type, LogicalTypeId::TUPLE)) {
+			throw InvalidInputException("TUPLE columns are not supported in storage versions prior to %s "
+			                            "(database %s is using storage version %s)",
+			                            GetStorageVersionName(StorageVersion::V2_0_0, false), db.GetName(),
+			                            GetStorageVersionName(storage_version, false));
+		}
+	}
+}
+
 optional_idx RowGroupCollection::Append(DataChunk &chunk, TableAppendState &state) {
 	const idx_t row_group_size = GetRowGroupSize();
 	D_ASSERT(chunk.ColumnCount() == types.size());
 	chunk.Verify(GetDatabase());
+	if (state.total_append_count == 0 && chunk.size() > 0) {
+		VerifyTupleStorage(GetAttached(), types);
+	}
 
 	optional_idx flushed_row_group_idx;
 	idx_t total_append_count = chunk.size();

@@ -50,7 +50,8 @@ IndexStorageInfo GetIndexInfo(const IndexConstraintType type, const bool v1_0_0_
 	return index_info;
 }
 
-static void CheckTypeIsSupported(const LogicalType &logical_type, AttachedDatabase &db) {
+static void CheckTypeIsSupported(const LogicalType &logical_type, AttachedDatabase &db,
+                                 bool defer_tuple_to_append = false) {
 	TypeVisitor::Contains(logical_type, [&](const LogicalType &type) {
 		if (type.IsAggregateState()) {
 			const auto storage_version = db.GetStorageManager().GetStorageVersion();
@@ -86,6 +87,11 @@ static void CheckTypeIsSupported(const LogicalType &logical_type, AttachedDataba
 			// existing unnamed STRUCTs (deserialized as TUPLE while loading an older file) must stay attachable
 			const auto storage_version = db.GetStorageManager().GetStorageVersion();
 
+			// table creation leaves the check to VerifyTupleStorage (row_group_collection.cpp), which runs when rows
+			// are appended. An empty TUPLE has no v1.5 equivalent, so that one is always rejected here
+			if (defer_tuple_to_append && StructType::GetChildCount(type) > 0) {
+				break;
+			}
 			if (storage_version < StorageVersion::V2_0_0 && db.GetStorageManager().IsLoaded()) {
 				auto required = GetStorageVersionName(StorageVersion::V2_0_0, false);
 				auto current = GetStorageVersionName(storage_version, false);
@@ -177,7 +183,8 @@ DuckTableEntry::DuckTableEntry(Catalog &catalog, SchemaCatalogEntry &schema, Bou
 	// create the physical storage
 	vector<ColumnDefinition> column_defs;
 	for (auto &col_def : columns.Physical()) {
-		CheckTypeIsSupported(col_def.Type(), catalog.GetAttached());
+		// creating a table with a TUPLE column worked in v1.5 as long as it stayed empty, appending rows is rejected
+		CheckTypeIsSupported(col_def.Type(), catalog.GetAttached(), true);
 
 		column_defs.push_back(col_def.Copy());
 	}
