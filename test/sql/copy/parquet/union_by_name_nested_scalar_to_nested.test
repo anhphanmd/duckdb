@@ -1,0 +1,100 @@
+# name: test/sql/copy/parquet/union_by_name_nested_scalar_to_nested.test
+# description: A nested field that is a scalar in one file and nested in another is cast to the unified nested type
+# group: [parquet]
+
+require parquet
+
+statement ok
+COPY (SELECT 1 AS id, {'r': {'data': {'type': 'a', 'id': '42'}}} AS rel) TO '{TEST_DIR}/ubn_scalar_struct.parquet' (FORMAT PARQUET);
+
+statement ok
+COPY (SELECT 2 AS id, {'r': {'data': NULL::VARCHAR}} AS rel) TO '{TEST_DIR}/ubn_scalar_varchar.parquet' (FORMAT PARQUET);
+
+statement ok
+COPY (SELECT 3 AS id, {'r': {'data': ['x', 'y']}} AS rel) TO '{TEST_DIR}/ubn_scalar_list.parquet' (FORMAT PARQUET);
+
+statement ok
+COPY (SELECT 4 AS id, {'r': {'data': '{''type'': b, ''id'': 7}'}} AS rel) TO '{TEST_DIR}/ubn_scalar_varchar_value.parquet' (FORMAT PARQUET);
+
+statement ok
+COPY (SELECT 5 AS id, {'r': {'data': 'hello'}} AS rel) TO '{TEST_DIR}/ubn_scalar_varchar_invalid.parquet' (FORMAT PARQUET);
+
+statement ok
+COPY (SELECT 6 AS id, {'r': {'data': MAP {'k': 1}}} AS rel) TO '{TEST_DIR}/ubn_scalar_map.parquet' (FORMAT PARQUET);
+
+statement ok
+COPY (SELECT 7 AS id, {'r': {'data': NULL::BIGINT}} AS rel) TO '{TEST_DIR}/ubn_scalar_bigint.parquet' (FORMAT PARQUET);
+
+foreach first,second struct,varchar varchar,struct
+
+query II
+SELECT id, rel FROM read_parquet(['{TEST_DIR}/ubn_scalar_{first}.parquet', '{TEST_DIR}/ubn_scalar_{second}.parquet'], union_by_name = true) ORDER BY id;
+----
+1	{'r': {'data': {'type': a, 'id': 42}}}
+2	{'r': {'data': NULL}}
+
+endloop
+
+foreach first,second list,varchar varchar,list
+
+query II
+SELECT id, rel FROM read_parquet(['{TEST_DIR}/ubn_scalar_{first}.parquet', '{TEST_DIR}/ubn_scalar_{second}.parquet'], union_by_name = true) ORDER BY id;
+----
+2	{'r': {'data': NULL}}
+3	{'r': {'data': [x, y]}}
+
+endloop
+
+foreach first,second map,varchar varchar,map
+
+query II
+SELECT id, rel FROM read_parquet(['{TEST_DIR}/ubn_scalar_{first}.parquet', '{TEST_DIR}/ubn_scalar_{second}.parquet'], union_by_name = true) ORDER BY id;
+----
+2	{'r': {'data': NULL}}
+6	{'r': {'data': {k=1}}}
+
+endloop
+
+statement ok
+COPY (SELECT 8 AS id, [{'data': {'type': 'a', 'id': '42'}}] AS l) TO '{TEST_DIR}/ubn_scalar_list_elem_struct.parquet' (FORMAT PARQUET);
+
+statement ok
+COPY (SELECT 9 AS id, [{'data': NULL::VARCHAR}] AS l) TO '{TEST_DIR}/ubn_scalar_list_elem_varchar.parquet' (FORMAT PARQUET);
+
+foreach first,second struct,varchar varchar,struct
+
+query II
+SELECT id, l FROM read_parquet(['{TEST_DIR}/ubn_scalar_list_elem_{first}.parquet', '{TEST_DIR}/ubn_scalar_list_elem_{second}.parquet'], union_by_name = true) ORDER BY id;
+----
+8	[{'data': {'type': a, 'id': 42}}]
+9	[{'data': NULL}]
+
+endloop
+
+query II
+SELECT id, rel.r.data.id FROM read_parquet(['{TEST_DIR}/ubn_scalar_struct.parquet', '{TEST_DIR}/ubn_scalar_varchar_value.parquet'], union_by_name = true) ORDER BY id;
+----
+1	42
+4	7
+
+# filters on the nested field
+query I
+SELECT id FROM read_parquet(['{TEST_DIR}/ubn_scalar_struct.parquet', '{TEST_DIR}/ubn_scalar_varchar.parquet', '{TEST_DIR}/ubn_scalar_varchar_value.parquet'], union_by_name = true) WHERE rel.r.data.id = '7';
+----
+4
+
+query I
+SELECT id FROM read_parquet(['{TEST_DIR}/ubn_scalar_struct.parquet', '{TEST_DIR}/ubn_scalar_varchar.parquet', '{TEST_DIR}/ubn_scalar_varchar_value.parquet'], union_by_name = true) WHERE rel.r.data IS NULL;
+----
+2
+
+statement error
+SELECT id, rel FROM read_parquet(['{TEST_DIR}/ubn_scalar_struct.parquet', '{TEST_DIR}/ubn_scalar_varchar_invalid.parquet'], union_by_name = true) ORDER BY id;
+----
+Type VARCHAR with value 'hello' can't be cast to the destination type STRUCT("type" VARCHAR, id VARCHAR)
+
+query II
+SELECT id, rel FROM read_parquet(['{TEST_DIR}/ubn_scalar_struct.parquet', '{TEST_DIR}/ubn_scalar_bigint.parquet'], union_by_name = true) ORDER BY id;
+----
+1	{'r': {'data': {'type': a, 'id': 42}}}
+7	{'r': {'data': NULL}}

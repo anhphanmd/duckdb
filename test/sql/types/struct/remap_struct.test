@@ -251,3 +251,40 @@ FROM (SELECT remap_struct(
 ) AS mapped);
 ----
 true	{'renamed': NULL}
+
+# a scalar source field mapped by name is cast to a nested target as a whole
+query I
+SELECT remap_struct({'x': v}, NULL::STRUCT(renamed STRUCT(a INTEGER)), {'renamed': 'x'}, NULL)
+FROM (VALUES (NULL::VARCHAR), ('{''a'': 5}')) t(v) ORDER BY v NULLS FIRST;
+----
+{'renamed': NULL}
+{'renamed': {'a': 5}}
+
+query I
+SELECT remap_struct({'x': v}, NULL::STRUCT(renamed INTEGER[]), {'renamed': 'x'}, NULL)
+FROM (VALUES (NULL::VARCHAR), ('[1, 2]')) t(v) ORDER BY v NULLS FIRST;
+----
+{'renamed': NULL}
+{'renamed': [1, 2]}
+
+query I
+SELECT remap_struct({'x': v}, NULL::STRUCT(renamed MAP(VARCHAR, INTEGER)), {'renamed': 'x'}, NULL)
+FROM (VALUES (NULL::VARCHAR), ('{k=1}')) t(v) ORDER BY v NULLS FIRST;
+----
+{'renamed': NULL}
+{'renamed': {k=1}}
+
+statement error
+SELECT remap_struct({'x': 'hello'}, NULL::STRUCT(renamed STRUCT(a INTEGER)), {'renamed': 'x'}, NULL);
+----
+Type VARCHAR with value 'hello' can't be cast to the destination type STRUCT(a INTEGER)
+
+query I
+SELECT remap_struct({'x': NULL::BIGINT}, NULL::STRUCT(renamed STRUCT(a INTEGER)), {'renamed': 'x'}, NULL);
+----
+{'renamed': NULL}
+
+statement error
+SELECT remap_struct({'x': 42::BIGINT}, NULL::STRUCT(renamed STRUCT(a INTEGER)), {'renamed': 'x'}, NULL);
+----
+Unimplemented type for cast (BIGINT -> STRUCT(a INTEGER))
