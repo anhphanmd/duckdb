@@ -45,6 +45,7 @@ set(TEST_API_OBJECTS
     test_static_database_callback.cpp
     test_result_unit.cpp
     test_results.cpp
+    test_reservoir_sample_serialization.cpp
     test_reset.cpp
     test_get_table_names.cpp
     test_prepared_api.cpp
