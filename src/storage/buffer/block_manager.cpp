@@ -91,6 +91,16 @@ shared_ptr<BlockHandle> BlockManager::ConvertToPersistent(QueryContext context, 
 	// But persistent buffers cannot.
 	D_ASSERT(old_block_memory.GetBuffer(lock)->AllocSize() <= GetBlockAllocSize());
 
+	{
+		auto &src = *old_block_memory.GetBuffer(lock);
+		if (src.AllocSize() != GetBlockAllocSize()) {
+			throw InternalException("SHORTWRITE block %d: buffer alloc %llu size %llu type %d tag %d old_block_id %d "
+			                        "expected alloc %llu\n%s",
+			                        block_id, src.AllocSize(), src.Size(), int(src.GetBufferType()),
+			                        int(old_block_memory.GetMemoryTag()), old_block->BlockId(), GetBlockAllocSize(),
+			                        Exception::GetStackTrace());
+		}
+	}
 	// convert the buffer to a block
 	auto converted_buffer = ConvertBlock(block_id, *old_block_memory.GetBuffer(lock));
 
