@@ -36,7 +36,10 @@ protected:
 	mutable idx_t current_row_group;
 	mutable idx_t max_row_group;
 	mutable unique_ptr<MetadataReader> reader;
+	optional_ptr<vector<MetaBlockPointer>> metadata_pointers;
 	MetaBlockPointer root_pointer;
+	//! Where the next row group to load starts
+	mutable MetaBlockPointer next_pointer;
 };
 
 } // namespace duckdb

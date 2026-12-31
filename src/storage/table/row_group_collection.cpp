@@ -111,8 +111,9 @@ void RowGroupSegmentTree::Initialize(PersistentTableData &data, optional_ptr<vec
 	current_row_group = 0;
 	max_row_group = data.row_group_count;
 	finished_loading = false;
-	reader = make_uniq<MetadataReader>(collection.GetMetadataManager(), data.block_pointer, read_pointers);
+	metadata_pointers = read_pointers;
 	root_pointer = data.block_pointer;
+	next_pointer = data.block_pointer;
 }
 
 idx_t RowGroupSegmentTree::GetRowGroupCountWithoutLoading() const {
@@ -131,21 +132,22 @@ optional<LoadedSegment<RowGroup>> RowGroupSegmentTree::LoadSegment() const {
 		finished_loading = true;
 		return nullopt;
 	}
-	const auto row_group_start = reader->GetPosition();
-	try {
-		BinaryDeserializer deserializer(*reader);
-		deserializer.Begin();
-		auto row_group_pointer = RowGroup::Deserialize(deserializer);
-		deserializer.End();
-		const auto row_start = row_group_pointer.row_start;
-		LoadedSegment result(make_shared_ptr<RowGroup>(collection, std::move(row_group_pointer)), row_start);
-		current_row_group++;
-		return result;
-	} catch (...) {
-		// the reader is kept for the next query, let it load the same row group again
-		reader->SetPosition(row_group_start);
-		throw;
+	// only kept when loading succeeds, an error can leave the reader in the middle of a row group
+	auto current_reader = std::move(reader);
+	if (!current_reader) {
+		current_reader = make_uniq<MetadataReader>(collection.GetMetadataManager(), next_pointer, metadata_pointers);
 	}
+	BinaryDeserializer deserializer(*current_reader);
+	deserializer.Begin();
+	auto row_group_pointer = RowGroup::Deserialize(deserializer);
+	deserializer.End();
+	auto row_start = row_group_pointer.row_start;
+	auto row_group = make_shared_ptr<RowGroup>(collection, std::move(row_group_pointer));
+
+	next_pointer = current_reader->GetMetaBlockPointer();
+	reader = std::move(current_reader);
+	current_row_group++;
+	return LoadedSegment(std::move(row_group), row_start);
 }
 
 //===--------------------------------------------------------------------===//
