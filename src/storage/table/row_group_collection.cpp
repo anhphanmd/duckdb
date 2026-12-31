@@ -131,13 +131,21 @@ optional<LoadedSegment<RowGroup>> RowGroupSegmentTree::LoadSegment() const {
 		finished_loading = true;
 		return nullopt;
 	}
-	BinaryDeserializer deserializer(*reader);
-	deserializer.Begin();
-	auto row_group_pointer = RowGroup::Deserialize(deserializer);
-	deserializer.End();
-	current_row_group++;
-	auto row_start = row_group_pointer.row_start;
-	return LoadedSegment(make_shared_ptr<RowGroup>(collection, std::move(row_group_pointer)), row_start);
+	const auto row_group_start = reader->GetPosition();
+	try {
+		BinaryDeserializer deserializer(*reader);
+		deserializer.Begin();
+		auto row_group_pointer = RowGroup::Deserialize(deserializer);
+		deserializer.End();
+		const auto row_start = row_group_pointer.row_start;
+		LoadedSegment result(make_shared_ptr<RowGroup>(collection, std::move(row_group_pointer)), row_start);
+		current_row_group++;
+		return result;
+	} catch (...) {
+		// the reader is kept for the next query, let it load the same row group again
+		reader->SetPosition(row_group_start);
+		throw;
+	}
 }
 
 //===--------------------------------------------------------------------===//

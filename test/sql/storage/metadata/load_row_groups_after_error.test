@@ -1,0 +1,75 @@
+# name: test/sql/storage/metadata/load_row_groups_after_error.test
+# description: A table stays readable after loading its row groups failed for lack of memory
+# group: [metadata]
+
+require vector_size 2048
+
+require block_size 262144
+
+statement ok
+SET threads=1
+
+statement ok
+ATTACH '{TEST_DIR}/load_row_groups_after_error.db' AS s (ROW_GROUP_SIZE 2048)
+
+statement ok
+CREATE TABLE s.other AS SELECT 42 AS i
+
+statement ok
+CREATE TABLE s.t AS SELECT i FROM range(245760) t(i)
+
+# many columns, so that the list of row groups spans several storage blocks
+loop i 0 200
+
+statement ok
+ALTER TABLE s.t ADD COLUMN c{i} BIGINT DEFAULT {i}
+
+endloop
+
+statement ok
+DETACH s
+
+# 100KB fails on the first block of the list, 450KB in the middle of a row group
+foreach memory_limit 100KB 450KB
+
+statement ok
+ATTACH '{TEST_DIR}/load_row_groups_after_error.db' AS s
+
+statement ok
+SET memory_limit='{memory_limit}'
+
+statement error
+SELECT sum(i) FROM s.t
+----
+Out of Memory
+
+statement ok
+SET memory_limit='1GB'
+
+query III
+SELECT count(*), sum(i), sum(c99) FROM s.t
+----
+245760	30198865920	24330240
+
+# the checkpoint keeps the metadata of the unchanged table
+statement ok
+INSERT INTO s.other VALUES (43)
+
+statement ok
+CHECKPOINT s
+
+statement ok
+DETACH s
+
+statement ok
+ATTACH '{TEST_DIR}/load_row_groups_after_error.db' AS s (READ_ONLY)
+
+query III
+SELECT count(*), sum(i), sum(c99) FROM s.t
+----
+245760	30198865920	24330240
+
+statement ok
+DETACH s
+
+endloop

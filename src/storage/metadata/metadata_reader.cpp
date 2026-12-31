@@ -57,6 +57,33 @@ MetaBlockPointer MetadataReader::GetMetaBlockPointer() {
 	return manager.GetDiskPointer(block.pointer, UnsafeNumericCast<uint32_t>(offset));
 }
 
+MetadataReader::Position MetadataReader::GetPosition() const {
+	const idx_t read_pointer_count = read_pointers ? read_pointers->size() : 0;
+	if (capacity == 0) {
+		// no block has been read yet
+		return {next_pointer, read_pointer_count};
+	}
+	// the block of the position is read again, so it does not count
+	return {manager.GetDiskPointer(block.pointer, UnsafeNumericCast<uint32_t>(offset)),
+	        read_pointer_count == 0 ? 0 : read_pointer_count - 1};
+}
+
+void MetadataReader::SetPosition(const Position &position) {
+	block = MetadataHandle();
+	next_pointer = position.pointer;
+	has_next_block = true;
+	index = 0;
+	offset = 0;
+	next_offset = position.pointer.offset;
+	capacity = 0;
+	cycle_check_pointer = DConstants::INVALID_INDEX;
+	cycle_check_at = 1;
+	blocks_read = 0;
+	if (read_pointers) {
+		read_pointers->resize(position.read_pointer_count);
+	}
+}
+
 void MetadataReader::ReadNextBlock() {
 	ReadNextBlock(manager.GetDatabase().GetContext());
 }

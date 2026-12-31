@@ -31,6 +31,16 @@ public:
 
 	MetaBlockPointer GetMetaBlockPointer();
 
+	//! A position in the chain that can be read again
+	struct Position {
+		MetaBlockPointer pointer;
+		//! The number of read_pointers before the block of the position
+		idx_t read_pointer_count;
+	};
+	Position GetPosition() const;
+	//! Continues reading at the position, also after a failed read
+	void SetPosition(const Position &position);
+
 	MetadataManager &GetMetadataManager() {
 		return manager;
 	}
